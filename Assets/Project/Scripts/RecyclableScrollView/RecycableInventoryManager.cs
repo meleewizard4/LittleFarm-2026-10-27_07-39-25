@@ -1,9 +1,10 @@
+using Firebase.Database;
+using Firebase.Extensions;
+using Newtonsoft.Json;
 using PolyAndCode.UI;
-using Unity.VisualScripting;
-using UnityEngine;
 using System.Collections;
 using System.Collections.Generic;
-using System;
+using UnityEngine;
 
 public class RecycableInventoryManager : MonoBehaviour, IRecyclableScrollRectDataSource
 {
@@ -17,60 +18,186 @@ public class RecycableInventoryManager : MonoBehaviour, IRecyclableScrollRectDat
 
     private List<InventoryItems> _InventoryItems = new List<InventoryItems>();
 
-    private void Awake()
+    private bool reloadPending;
+
+
+    private FarmInventoryData inventoryData = new FarmInventoryData();
+    private FirebaseDatabaseManager databaseManager;
+    private bool inventoryLoaded;
+
+    public bool IsLoaded
     {
-        _recyclableScrollRect.DataSource = this;
+        get { return inventoryLoaded; }
     }
 
+    private void Awake()
+    {
+        if (_recyclableScrollRect == null)
+        {
+            _recyclableScrollRect =
+                GetComponentInChildren<RecyclableScrollRect>(true);
+        }
+
+        if (_recyclableScrollRect != null)
+        {
+            _recyclableScrollRect.DataSource = this;
+        }
+    }
+
+    private void Start()
+    {
+        databaseManager = FindObjectOfType<FirebaseDatabaseManager>();
+        LoadInventory();
+    }
     public int GetItemCount()
     {
         return _InventoryItems.Count;
-    }    
-
+    }
     public void SetCell(ICell cell, int index)
     {
-        var item = cell as CellItemData;
-        item.ConfigureCell(_InventoryItems[index], index);
-    }
+        CellItemData item = cell as CellItemData;
 
-    public void Start()
-    {
-        List<InventoryItems> listItem = new List<InventoryItems>();
-        for (int i = 0; i < 50; i++)
+        if (item != null && index >= 0 && index < _InventoryItems.Count)
         {
-            InventoryItems inventoryItem = new InventoryItems();
-            inventoryItem.Name = "Name_" + i.ToString();
-            inventoryItem.Description = "Des_" + i.ToString();
-
-            listItem.Add(inventoryItem);
+            item.ConfigureCell(_InventoryItems[index], index ,this );
         }
-        SetListItem(listItem);
-        _recyclableScrollRect.ReloadData();
-        ToggleInventory();
     }
 
-    public void SetListItem(List<InventoryItems> list)
+    private void LoadInventory()
     {
-        _InventoryItems = list;
+        if (LoadDataManager.firebaseUser == null)
+        {
+            Debug.LogError("Không thể tải inventory: chưa đăng nhập Firebase.");
+            return;
+        }
+
+        FirebaseDatabase.DefaultInstance.RootReference
+            .Child("Users")
+            .Child(LoadDataManager.firebaseUser.UserId)
+            .Child("Inventory")
+            .GetValueAsync()
+            .ContinueWithOnMainThread(task =>
+            {
+                if (task.IsCanceled || task.IsFaulted)
+                {
+                    Debug.LogError("Tải inventory thất bại: " + task.Exception);
+                    return;
+                }
+
+                DataSnapshot snapshot = task.Result;
+
+                if (snapshot.Exists && snapshot.Value != null)
+                {
+                    inventoryData =
+                        JsonConvert.DeserializeObject<FarmInventoryData>(
+                            snapshot.GetRawJsonValue())
+                        ?? new FarmInventoryData();
+                }
+                else
+                {
+                    inventoryData = new FarmInventoryData();
+                }
+
+                inventoryLoaded = true;
+                RefreshInventoryList();
+            });
+    }
+
+    public bool AddCrop(CropType cropType, int quantity)
+    {
+        if (!inventoryLoaded || !inventoryData.Add(cropType, quantity))
+        {
+            return false;
+        }
+
+        SaveInventory();
+        RefreshInventoryList();
+        return true;
+    }
+
+    public bool SellCrop(CropType cropType, int quantity)
+    {
+        CropData cropData = CropDatabase.GetCropData(cropType);
+
+        if (!inventoryLoaded
+            || cropData == null
+            || !inventoryData.Remove(cropType, quantity))
+        {
+            Debug.Log("Không có đủ nông sản để bán.");
+            return false;
+        }
+
+        SaveInventory();
+        RefreshInventoryList();
+        CurrencyManager.AddGold(cropData.sellPrice * quantity);
+
+        return true;
+    }
+
+    private void RefreshInventoryList()
+    {
+        _InventoryItems.Clear();
+        AddInventoryRow(CropType.Carrot);
+        AddInventoryRow(CropType.Tomato);
+        AddInventoryRow(CropType.Corn);
+
+        reloadPending = true;
+    }
+
+
+    private void AddInventoryRow(CropType cropType)
+    {
+        int quantity = inventoryData.GetCount(cropType);
+
+        if (quantity <= 0)
+        {
+            return;
+        }
+
+        CropData cropData = CropDatabase.GetCropData(cropType);
+
+        _InventoryItems.Add(new InventoryItems(
+            cropData.cropName,"Số lượng: " + quantity,cropType,quantity));
+    }
+
+    private void SaveInventory()
+    {
+        if (databaseManager == null || LoadDataManager.firebaseUser == null)
+        {
+            Debug.LogError("Không tìm thấy FirebaseDatabaseManager hoặc Firebase user.");
+            return;
+        }
+
+        databaseManager.SaveInventory(
+            LoadDataManager.firebaseUser.UserId,
+            JsonConvert.SerializeObject(inventoryData));
     }
 
     private void Update()
     {
-        if (Input.GetKeyDown(KeyCode.B)) //bag
+        if (!reloadPending
+            || _recyclableScrollRect == null
+            || !_recyclableScrollRect.isActiveAndEnabled)
         {
-            ToggleInventory();
+            return;
         }
+
+        reloadPending = false;
+        StartCoroutine(ReloadAfterOneFrame());
     }
 
-    public void AddInventoryItem(InventoryItems item)
+    private IEnumerator ReloadAfterOneFrame()
     {
-        _InventoryItems.Add(item);
+        // Chờ ScrollRect khởi tạo xong sau khi Backpack được bật.
+        yield return null;
+
+        if (_recyclableScrollRect == null
+            || !_recyclableScrollRect.isActiveAndEnabled)
+        {
+            reloadPending = true;
+            yield break;
+        }
+
         _recyclableScrollRect.ReloadData();
-    }
-
-    void ToggleInventory()
-    {
-        Vector3 crrPosInven = inventoryGameObject.GetComponent<RectTransform>().anchoredPosition;
-        inventoryGameObject.GetComponent<RectTransform>().anchoredPosition = crrPosInven.y == 1000 ? Vector3.zero : new Vector3(0, 1000, 0);
     }
 }

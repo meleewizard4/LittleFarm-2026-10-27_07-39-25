@@ -126,8 +126,7 @@ namespace PolyAndCode.UI
                 StopMovement();
                 onValueChanged.RemoveListener(OnValueChangedListener);
                 _recyclingSystem.DataSource = dataSource;
-                StartCoroutine(_recyclingSystem.InitCoroutine(() =>
-                                                               onValueChanged.AddListener(OnValueChangedListener)
+                StartCoroutine(_recyclingSystem.InitCoroutine(() =>onValueChanged.AddListener(OnValueChangedListener)
                                                               ));
                 _prevAnchoredPos = content.anchoredPosition;
             }

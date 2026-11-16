@@ -83,4 +83,54 @@ public class FirebaseDatabaseManager : MonoBehaviour
                 Debug.Log("Ghi dữ liệu lên Firebase thành công.");
             });
     }
+
+    public void UpdateGold(string userId, int gold)
+    {
+        if (string.IsNullOrEmpty(userId))
+        {
+            Debug.LogError("Không thể lưu Gold: userId rỗng.");
+            return;
+        }
+
+        reference
+            .Child("Users")
+            .Child(userId)
+            .Child("Gold")
+            .SetValueAsync(gold)
+            .ContinueWithOnMainThread(task =>
+            {
+                if (task.IsCanceled || task.IsFaulted)
+                {
+                    Debug.LogError("Lưu Gold thất bại: " + task.Exception);
+                    return;
+                }
+
+                Debug.Log("Đã lưu Gold lên Firebase: " + gold);
+            });
+    }
+
+    public void SaveInventory(string userId, string json)
+    {
+        if (string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(json))
+        {
+            Debug.LogError("Không thể lưu inventory: userId hoặc JSON rỗng.");
+            return;
+        }
+
+        reference
+            .Child("Users")
+            .Child(userId)
+            .Child("Inventory")
+            .SetRawJsonValueAsync(json)
+            .ContinueWithOnMainThread(task =>
+            {
+                if (task.IsCanceled || task.IsFaulted)
+                {
+                    Debug.LogError("Lưu inventory thất bại: " + task.Exception);
+                    return;
+                }
+
+                Debug.Log("Đã lưu inventory lên Firebase.");
+            });
+    }
 }

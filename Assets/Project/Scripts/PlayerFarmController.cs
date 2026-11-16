@@ -7,6 +7,7 @@ public class PlayerFarmController : MonoBehaviour
     public Tilemap tm_Tree;
     public Tilemap tm_FarmingDirt;
     public TilemapManager tilemapManager;
+    public RecycableInventoryManager inventoryManager;
 
     public CropType selectedCrop = CropType.Carrot;
 
@@ -18,6 +19,11 @@ public class PlayerFarmController : MonoBehaviour
         if (tilemapManager == null)
         {
             tilemapManager = FindObjectOfType<TilemapManager>();
+        }
+
+        if (inventoryManager == null)
+        {
+            inventoryManager = FindObjectOfType<RecycableInventoryManager>();
         }
 
         string userId = LoadDataManager.firebaseUser == null
@@ -119,7 +125,7 @@ public class PlayerFarmController : MonoBehaviour
             TilemapState.FarmingDirt);
     }
 
-    private void PlantSelectedCrop()
+    public void PlantSelectedCrop()
     {
         if (!CanUseFarm())
         {
@@ -176,11 +182,18 @@ public class PlayerFarmController : MonoBehaviour
             return;
         }
 
-        CropData cropData = CropDatabase.GetCropData(details.cropType);
+        CropType harvestedCropType = details.cropType;
+        CropData cropData = CropDatabase.GetCropData(harvestedCropType);
 
         if (cropData == null)
         {
             Debug.LogError("Không tìm thấy dữ liệu cây trồng.");
+            return;
+        }
+
+        if (inventoryManager == null || !inventoryManager.IsLoaded)
+        {
+            Debug.Log("Inventory chưa tải xong; chưa thể thu hoạch.");
             return;
         }
 
@@ -192,11 +205,14 @@ public class PlayerFarmController : MonoBehaviour
             return;
         }
 
-        CurrencyManager.AddGold(cropData.sellPrice);
+        if (!inventoryManager.AddCrop(harvestedCropType, 1))
+        {
+            Debug.LogError(
+                "Không thể thêm " + harvestedCropType + " vào inventory.");
+            return;
+        }
 
-        Debug.Log(
-            "Đã thu hoạch " + cropData.cropName
-            + ", nhận " + cropData.sellPrice + " Gold.");
+        Debug.Log("Đã thu hoạch " + cropData.cropName + " và cất vào inventory.");
     }
 
     private void RestoreCurrentGround()
@@ -224,9 +240,9 @@ public class PlayerFarmController : MonoBehaviour
             TilemapState.Ground);
     }
 
-    private void TryUpgradeFarm()
+    public void TryUpgradeFarm()
     {
-        int upgradePrice = 100 * (farmGrowthUpgradeLevel + 1);
+        int upgradePrice = GetNextUpgradePrice();
 
         if (!CurrencyManager.TrySpendGold(upgradePrice))
         {
@@ -254,57 +270,13 @@ public class PlayerFarmController : MonoBehaviour
             Mathf.Pow(0.9f, farmGrowthUpgradeLevel);
     }
 
-    private void OnGUI()
+    public int FarmGrowthUpgradeLevel
     {
-        GUILayout.BeginArea(new Rect(10, 10, 270, 320), GUI.skin.box);
-
-        GUILayout.Label("CỬA HÀNG / NÔNG TRẠI");
-        GUILayout.Label("Gold: " + CurrencyManager.Gold);
-        GUILayout.Label("Chọn hạt giống (trừ tiền khi trồng):");
-
-        DrawCropButton(CropType.Carrot, "1 - Cà rốt");
-        DrawCropButton(CropType.Tomato, "2 - Cà chua");
-        DrawCropButton(CropType.Corn, "3 - Ngô");
-
-        CropData selectedCropData = CropDatabase.GetCropData(selectedCrop);
-
-        if (selectedCropData != null)
-        {
-            GUILayout.Label("Đang chọn: " + selectedCropData.cropName);
-            GUILayout.Label(
-                "Giá hạt: " + selectedCropData.seedPrice
-                + " | Giá bán: " + selectedCropData.sellPrice);
-            GUILayout.Label("Thời gian lớn: " + selectedCropData.growthTime + " giây");
-        }
-
-        if (GUILayout.Button("Trồng cây đang chọn (V)"))
-        {
-            PlantSelectedCrop();
-        }
-
-        if (GUILayout.Button("Thu hoạch (M)"))
-        {
-            HarvestCurrentCrop();
-        }
-
-        int upgradePrice = 100 * (farmGrowthUpgradeLevel + 1);
-
-        if (GUILayout.Button("Nâng cấp tốc độ - " + upgradePrice + " Gold"))
-        {
-            TryUpgradeFarm();
-        }
-
-        GUILayout.Label("Nâng cấp hiện tại: " + farmGrowthUpgradeLevel);
-        GUILayout.Label("C: Đào | X: Khôi phục đất");
-
-        GUILayout.EndArea();
+        get { return farmGrowthUpgradeLevel; }
     }
 
-    private void DrawCropButton(CropType cropType, string label)
+    public int GetNextUpgradePrice()
     {
-        if (GUILayout.Button(label))
-        {
-            selectedCrop = cropType;
-        }
+        return 100 * (farmGrowthUpgradeLevel + 1);
     }
 }

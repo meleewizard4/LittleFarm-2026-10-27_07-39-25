@@ -34,14 +34,15 @@ public class LoadDataManager : MonoBehaviour
     {
         if (firebaseUser == null)
         {
-            Debug.LogError("Cannot load user data because FirebaseUser is null.");
+            Debug.LogError("Không thể tải dữ liệu: FirebaseUser đang null.");
             return;
         }
 
-        reference.Child("Users").Child(firebaseUser.UserId).GetValueAsync()
+        reference.Child("Users").Child(firebaseUser.UserId)
+            .GetValueAsync()
             .ContinueWithOnMainThread(task =>
             {
-                if (task.IsFaulted || task.IsCanceled)
+                if (task.IsCanceled || task.IsFaulted)
                 {
                     Debug.LogError("Đọc dữ liệu thất bại: " + task.Exception);
                     return;
@@ -51,33 +52,42 @@ public class LoadDataManager : MonoBehaviour
 
                 if (snapshot.Exists && snapshot.Value != null)
                 {
-                    UserData = JsonConvert.DeserializeObject<User>(
-                        snapshot.Value.ToString());
+                    try
+                    {
+                        string json = snapshot.GetRawJsonValue();
+                        UserData = JsonConvert.DeserializeObject<User>(json);
 
-                    Debug.Log(
-                        "Dữ liệu đã đọc: " + UserData.ToString());
-                }
-                else
-                {
-                    UserData = new User("", 100, 50, new Map());
-
-                    reference
-                        .Child("Users")
-                        .Child(firebaseUser.UserId)
-                        .SetRawJsonValueAsync(UserData.ToString())
-                        .ContinueWithOnMainThread(writeTask =>
+                        if (UserData == null)
                         {
-                            if (writeTask.IsFaulted || writeTask.IsCanceled)
-                            {
-                                Debug.LogError(
-                                    "Tạo dữ liệu user thất bại: " + writeTask.Exception);
-                                return;
-                            }
+                            Debug.LogError("Firebase có dữ liệu nhưng không tạo được User.");
+                            return;
+                        }
 
-                            Debug.Log(
-                                "Đã tạo dữ liệu mặc định: " + UserData.ToString());
-                        });
+                        Debug.Log("Đọc dữ liệu user thành công: " + json);
+                    }
+                    catch (System.Exception exception)
+                    {
+                        Debug.LogError("Lỗi phân tích JSON user: " + exception);
+                    }
+
+                    return;
                 }
+
+                UserData = new User("", 100, 50, new Map());
+
+                reference.Child("Users").Child(firebaseUser.UserId)
+                    .SetRawJsonValueAsync(UserData.ToString())
+                    .ContinueWithOnMainThread(writeTask =>
+                    {
+                        if (writeTask.IsCanceled || writeTask.IsFaulted)
+                        {
+                            Debug.LogError(
+                                "Tạo dữ liệu user thất bại: " + writeTask.Exception);
+                            return;
+                        }
+
+                        Debug.Log("Đã tạo dữ liệu user mặc định.");
+                    });
             });
     }
 }

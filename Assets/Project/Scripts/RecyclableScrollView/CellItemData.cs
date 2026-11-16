@@ -1,23 +1,29 @@
 using PolyAndCode.UI;
 using UnityEngine;
 using UnityEngine.UI;
-using static UnityEditor.ShaderData;
 
 public class CellItemData : MonoBehaviour, ICell
 {
-    public Text nameLabel; 
-    public Text desLabel; 
+    public Text nameLabel;
+    public Text desLabel;
+    public Button sellButton;
 
-    private InventoryItems _contactInfo;
-    private int _cellIndex;
-
-    public void ConfigureCell(InventoryItems invenItems, int cellIndex)
+    public void ConfigureCell(
+        InventoryItems inventoryItem,
+        int cellIndex,
+        RecycableInventoryManager inventoryManager)
     {
-        _cellIndex = cellIndex;
-        _contactInfo = invenItems;
+        nameLabel.text = inventoryItem.Name;
+        desLabel.text = inventoryItem.Description;
 
-        nameLabel.text = invenItems.Name;
-        desLabel.text = invenItems.Description;
+        if (sellButton == null)
+        {
+            return;
+        }
+
+        sellButton.onClick.RemoveAllListeners();
+        sellButton.interactable = inventoryItem.Quantity > 0;
+        sellButton.onClick.AddListener(() =>
+            inventoryManager.SellCrop(inventoryItem.CropType, 1));
     }
-
 }

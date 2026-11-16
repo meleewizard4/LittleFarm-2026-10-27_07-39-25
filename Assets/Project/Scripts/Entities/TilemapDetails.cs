@@ -11,13 +11,7 @@ public enum TilemapState
     ReadyToHarvest
 }
 
-public enum CropType
-{
-    None,
-    Carrot,
-    Tomato,
-    Corn
-}
+
 
 public class TilemapDetails 
 {

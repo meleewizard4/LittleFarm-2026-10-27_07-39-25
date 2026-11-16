@@ -60,7 +60,6 @@ public static class CurrencyManager
         }
 
         databaseManager.WriteDatabase(
-            "Users/" + LoadDataManager.firebaseUser.UserId,
-            LoadDataManager.UserData.ToString());
+            LoadDataManager.firebaseUser.UserId,LoadDataManager.UserData.ToString());
     }
 }
